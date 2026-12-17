@@ -1,5 +1,5 @@
 import InterfaceIcon from "@components/InterfaceIcon";
-import { Link } from "react-router-dom";
+import { Link, NavLink } from "react-router-dom";
 import { useTheme } from "./ThemeProvider";
 export default function Navbar() {
   const { theme, toggleTheme } = useTheme();
@@ -10,6 +10,8 @@ export default function Navbar() {
           gjc<span>.</span>
         </Link>
         <div className="nav-links">
+          <NavLink to="/posts">Blog</NavLink>
+          <a href="/gabriel-csapo-resume.pdf">Résumé</a>
           <button
             onClick={toggleTheme}
             className="theme-button"

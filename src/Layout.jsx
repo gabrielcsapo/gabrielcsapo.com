@@ -10,7 +10,9 @@ export default function Layout({ children }) {
       <Navbar />
       <main id="main">{children}</main>
       <footer className="wrap footer">
-        <span>© {new Date().getFullYear()} Gabriel J. Csapo · New York City area</span>
+        <span>
+          © {new Date().getFullYear()} Gabriel J. Csapo · New&nbsp;York&nbsp;City&nbsp;area
+        </span>
         <div>
           <SocialIconLink icon="github" href="https://github.com/gabrielcsapo" label="GitHub" />
           <LinkedInLink />

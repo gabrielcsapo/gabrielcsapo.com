@@ -74,7 +74,7 @@ function PostPage({ post }) {
   return (
     <article className="page post wrap">
       <Link className="kicker" to="/posts">
-        ← Posts
+        ← Blog
       </Link>
       <h1>{post.title}</h1>
       <p className="post-meta">

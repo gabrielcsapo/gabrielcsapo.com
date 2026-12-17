@@ -11,7 +11,7 @@ import remarkImageImport from "./plugins/remark-image-import/index.js";
 import remarkAdmonitions from "./plugins/remark-admonitions/index.js";
 import { posts } from "./plugins/vite-plugin-posts/index.js";
 
-// The homepage links to the writing in `posts/`, published at /posts. There is no RSS or search.
+// The header links to the writing in `posts/`, published at /posts. There is no RSS or search.
 export default defineConfig({
   plugins: [
     tailwindcss(),
