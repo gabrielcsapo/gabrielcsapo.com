@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import CareerPath from "@components/CareerPath";
 import InterfaceIcon from "@components/InterfaceIcon";
 import { useTitle } from "@utils/useTitle";
@@ -20,6 +21,9 @@ export default function Index() {
         <a className="button" href="mailto:gabrieljcsapo@gmail.com">
           Get in touch
         </a>
+        <Link className="button button-outline" to="/posts">
+          Blog
+        </Link>
         <a className="text-link" href="/gabriel-csapo-resume.pdf">
           View résumé <InterfaceIcon name="arrow-up-right" size={16} />
         </a>

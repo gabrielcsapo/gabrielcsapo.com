@@ -2,7 +2,6 @@ import { lazy, Suspense } from "react";
 import { Link, useParams } from "react-router-dom";
 import { loaders, posts } from "virtual:posts";
 import CodeBlock from "@components/CodeBlock";
-import { useNoIndex } from "@utils/useNoIndex";
 import { useTitle } from "@utils/useTitle";
 import NotFound from "../*.jsx";
 
@@ -71,7 +70,6 @@ const components = {
 
 function PostPage({ post }) {
   useTitle(`${post.title} — Gabriel J. Csapo`, post.excerpt);
-  useNoIndex();
   const Body = bodyFor(post.slug);
   return (
     <article className="page post wrap">

@@ -147,8 +147,10 @@ h1 em {
 .hero-links {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 32px;
   margin-top: 36px;
+  white-space: nowrap;
 }
 .button {
   display: inline-flex;
@@ -163,6 +165,14 @@ h1 em {
 .button:hover {
   background: var(--blue-text);
   color: var(--paper);
+}
+.button-outline {
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--ink);
+  color: var(--ink);
+}
+.button-outline:hover {
+  box-shadow: none;
 }
 .text-link {
   display: inline-flex;
@@ -243,7 +253,7 @@ h1 em {
   }
 }
 
-/* Posts: not linked from anywhere, but dressed the same */
+/* Posts */
 .page {
   align-self: flex-start;
   padding-block: 40px 80px;
@@ -510,7 +520,7 @@ h1 em {
     font-size: 19px;
   }
   .hero-links {
-    gap: 24px;
+    gap: 20px 16px;
     margin-top: 28px;
   }
   .career {

@@ -11,8 +11,7 @@ import remarkImageImport from "./plugins/remark-image-import/index.js";
 import remarkAdmonitions from "./plugins/remark-admonitions/index.js";
 import { posts } from "./plugins/vite-plugin-posts/index.js";
 
-// The homepage is the public site. The writing in `posts/` is published at /posts,
-// which nothing links to and search engines are asked to skip. There is no RSS or search.
+// The homepage links to the writing in `posts/`, published at /posts. There is no RSS or search.
 export default defineConfig({
   plugins: [
     tailwindcss(),

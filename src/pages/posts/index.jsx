@@ -1,6 +1,5 @@
 import { Link } from "react-router-dom";
 import { posts } from "virtual:posts";
-import { useNoIndex } from "@utils/useNoIndex";
 import { useTitle } from "@utils/useTitle";
 
 const day = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
@@ -15,7 +14,6 @@ for (const post of posts) {
 
 export default function Posts() {
   useTitle("Posts — Gabriel J. Csapo", "Things I wrote down while building hardware projects.");
-  useNoIndex();
   return (
     <section className="page wrap" aria-labelledby="posts-title">
       <p className="kicker">Posts</p>

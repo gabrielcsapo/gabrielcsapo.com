@@ -7,9 +7,11 @@ Gabriel J. Csapo's platform engineering portfolio. Built with React and Vite.
 - `pnpm lint` checks source files.
 
 The public site is the homepage. The writing in `posts/` is published at `/posts`
-(one page per post at the top level, `/<slug>`), which nothing links to and which asks search
-engines to skip it. Downloads the posts refer to are in `public/files/`. Blog search,
-tags, and RSS are disabled; their old components are kept as source material only.
+(one page per post at the top level, `/<slug>`), which the homepage's Blog button opens.
+The build writes an HTML file for each of those pages so GitHub Pages finds them; without one it
+answers with a 404 status, which search engines skip. Downloads the posts refer to are in
+`public/files/`. Blog search, tags, and RSS are disabled; their old components are kept as source
+material only.
 
 The resume download is `public/gabriel-csapo-resume.pdf`.
 Pushing to `main` triggers the existing GitHub Pages deployment workflow.
