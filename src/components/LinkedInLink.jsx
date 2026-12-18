@@ -1,22 +1,16 @@
 export default function LinkedInLink() {
   return (
     <a
+      className="social-icon-link"
       href="https://www.linkedin.com/in/gabrielcsapo/"
       aria-label="LinkedIn"
       title="LinkedIn"
-      style={{
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        minWidth: 28,
-        minHeight: 28,
-      }}
     >
       <svg
         xmlns="http://www.w3.org/2000/svg"
         viewBox="0 0 448 512"
-        width="20"
-        height="20"
+        width="19"
+        height="19"
         fill="currentColor"
         aria-hidden="true"
         focusable="false"

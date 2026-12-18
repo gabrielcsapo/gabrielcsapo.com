@@ -5,7 +5,7 @@ import Layout from "./Layout";
 import Index from "./pages/index";
 import NotFound from "./pages/*.jsx";
 
-// Loaded on demand, so the posts stay out of the homepage's download.
+// Loaded on demand, so the blog and the posts' bodies stay out of the homepage's download.
 const Posts = lazy(() => import("./pages/posts/index"));
 const Post = lazy(() => import("./pages/posts/Post"));
 
