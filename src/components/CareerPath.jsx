@@ -54,8 +54,8 @@ const chapters = [
     place: "New York City area",
     lead: "Making 300 engineers faster.",
     story:
-      "Built gqlts to drop GraphQL codegen from 90 seconds to 10 milliseconds (and trim ~40 MB from the bundle), created i18nts to localize 150,000 words of product copy, and brought Rust into monorepo checks to cut validation from two minutes to ten seconds.",
-    notes: ["gqlts · 90s → 10ms", "i18nts · 150k words", "Rust monorepo tooling"],
+      "Built gqlts to drop GraphQL codegen from 90 seconds to 10 milliseconds (and trim ~40 MB from the bundle), created i18nts to localize 350,000 words of product copy, and wrote lintrs to cut full-repo linting from 23 minutes to 4 minutes.",
+    notes: ["gqlts · 90s → 10ms", "i18nts · 350k words", "lintrs · 23m → 4m"],
   },
 ];
 

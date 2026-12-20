@@ -13,15 +13,14 @@ export default function Index() {
         <div className="hero-intro">
           <p className="kicker">Gabriel J. Csapo · Platform Engineer</p>
           <h1 id="intro-title">
-            I’m Gabe. I build tools
+            Hi, I’m Gabe.
             <br />
-            <em>other engineers live in.</em>
+            My favorite work starts from <em>zero.</em>
           </h1>
           <p className="lede">
             For the past decade—across <strong>Vanta</strong>, <strong>LinkedIn</strong>,{" "}
             <strong>PayPal</strong>, and <strong>eBay</strong>—I’ve designed frontend platforms,
-            frameworks, and developer infrastructure: the quiet foundations that help large teams
-            ship with confidence.
+            frameworks, and developer infrastructure.
           </p>
           <div className="hero-links">
             <a className="button" href="mailto:gabrieljcsapo@gmail.com">
