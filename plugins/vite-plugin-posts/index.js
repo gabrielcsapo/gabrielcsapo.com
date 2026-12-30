@@ -32,26 +32,24 @@ function splitTitle(title, tags = []) {
 
 // The words of a post as a reader sees them: no code, tables, markup, links or addresses.
 function plainText(content) {
-  return (
-    content
-      .replace(/^```[\s\S]*?^```/gm, "")
-      .replace(/<CodeBlock[\s\S]*?<\/CodeBlock>/g, "")
-      .replace(/^(import|export) .*$/gm, "")
-      .replace(/^:::.*$/gm, "")
-      .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
-      .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
-      .replace(/<[^>]+>/g, "")
-      .replace(/\{[^}]*\}/g, "")
-      .replace(/https?:\/\/\S+/g, "")
-      // Spaces only: matching line breaks here would join a heading to the paragraph above it.
-      .replace(/^ {0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
-      // Tables read as runs of numbers and marks once their lines are gone, so they are left out.
-      .replace(/^\s*\|.*$/gm, "")
-      .replace(/[*_`~]/g, " ")
-      .split(/\n\s*\n/)
-      .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
-      .filter(Boolean)
-  );
+  return content
+    .replace(/^```[\s\S]*?^```/gm, "")
+    .replace(/<CodeBlock[\s\S]*?<\/CodeBlock>/g, "")
+    .replace(/^(import|export) .*$/gm, "")
+    .replace(/^:::.*$/gm, "")
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, "")
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")
+    .replace(/<[^>]+>/g, "")
+    .replace(/\{[^}]*\}/g, "")
+    .replace(/https?:\/\/\S+/g, "")
+    // Spaces only: matching line breaks here would join a heading to the paragraph above it.
+    .replace(/^ {0,3}(#{1,6}|>|[-*+]|\d+\.)\s+/gm, "")
+    // Tables read as runs of numbers and marks once their lines are gone, so they are left out.
+    .replace(/^\s*\|.*$/gm, "")
+    .replace(/[*_`~]/g, " ")
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.replace(/\s+/g, " ").trim())
+    .filter(Boolean);
 }
 
 // A sentence or two to stand in for the post: its own excerpt if it has one, otherwise the
