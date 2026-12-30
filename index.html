@@ -8,7 +8,23 @@
     />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#f7f6f2" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      // Picks the theme before the first paint, so a dark page never flashes light.
+      // ThemeProvider follows the same rules once the app is running.
+      (() => {
+        let saved;
+        try {
+          saved = localStorage.getItem("user-theme");
+        } catch {}
+        const dark =
+          saved === "dark" ||
+          (saved !== "light" && matchMedia("(prefers-color-scheme: dark)").matches);
+        if (!dark) return;
+        document.documentElement.classList.add("dark");
+        document.querySelector('meta[name="theme-color"]').content = "#000000";
+      })();
+    </script>
     <link rel="icon" type="image/x-icon" href="/img/favicon.ico" />
   </head>
   <body>

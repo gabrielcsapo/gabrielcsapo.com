@@ -11,9 +11,12 @@
     "preview": "vite preview",
     "lint": "oxlint .",
     "format": "oxfmt --write .",
-    "format:check": "oxfmt --check ."
+    "format:check": "oxfmt --check .",
+    "strip:exif": "node scripts/strip-exif.js"
   },
   "dependencies": {
+    "@fontsource-variable/literata": "^6.0.2",
+    "@fontsource-variable/schibsted-grotesk": "^6.0.1",
     "@fortawesome/fontawesome-svg-core": "^7.2.0",
     "@fortawesome/free-brands-svg-icons": "^7.2.0",
     "@fortawesome/free-regular-svg-icons": "^7.2.0",

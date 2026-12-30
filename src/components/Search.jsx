@@ -40,15 +40,15 @@ export default function Search() {
       <button
         type="button"
         className="search-button"
+        aria-label="Search"
+        title={`Search (${isMac ? "⌘K" : "Ctrl K"})`}
         aria-haspopup="dialog"
         aria-keyshortcuts={isMac ? "Meta+K /" : "Control+K /"}
         onClick={show}
         onPointerEnter={loadDialog}
         onFocus={loadDialog}
       >
-        <SearchIcon size={17} />
-        <span className="search-button-label">Search</span>
-        <kbd aria-hidden="true">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+        <SearchIcon size={18} />
       </button>
       {used && (
         <Suspense>

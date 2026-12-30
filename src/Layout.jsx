@@ -1,6 +1,12 @@
-import SocialIconLink from "@components/SocialIconLink";
-import LinkedInLink from "@components/LinkedInLink";
+import Menu from "@components/Menu";
 import Navbar from "@components/Navbar";
+import SocialIcon from "@components/SocialIcon";
+
+const elsewhere = [
+  ["github", "GitHub", "https://github.com/gabrielcsapo"],
+  ["linkedin", "LinkedIn", "https://www.linkedin.com/in/gabrielcsapo/"],
+  ["email", "Email", "mailto:gabrieljcsapo@gmail.com"],
+];
 
 export default function Layout({ children }) {
   return (
@@ -18,11 +24,14 @@ export default function Layout({ children }) {
           </span>
           <span>New&nbsp;York&nbsp;City&nbsp;area</span>
         </div>
-        <div className="footer-links">
-          <SocialIconLink icon="github" href="https://github.com/gabrielcsapo" label="GitHub" />
-          <LinkedInLink />
-          <SocialIconLink icon="email" href="mailto:gabrieljcsapo@gmail.com" label="Email" />
-        </div>
+        <Menu label="Find me elsewhere" icon="at" side="above">
+          {elsewhere.map(([icon, name, href]) => (
+            <a key={icon} className="menu-item" href={href}>
+              <SocialIcon name={icon} />
+              {name}
+            </a>
+          ))}
+        </Menu>
       </footer>
     </>
   );

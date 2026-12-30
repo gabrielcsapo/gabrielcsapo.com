@@ -3,8 +3,8 @@ import React, { createContext, useState, useEffect, useContext } from "react";
 const ThemeContext = createContext();
 
 const THEME_COLOR = {
-  light: "#f7f6f2",
-  dark: "#1c2026",
+  light: "#ffffff",
+  dark: "#000000",
 };
 
 function getInitialTheme(explicitTheme) {
@@ -50,14 +50,15 @@ export const ThemeProvider = ({ children, theme }) => {
     };
   }, [theme]);
 
-  const toggleTheme = () => {
-    const newTheme = currentTheme === "light" ? "dark" : "light";
+  // A theme someone picks is remembered; until then the site follows their system.
+  const setTheme = (newTheme) => {
     localStorage.setItem("user-theme", newTheme);
     applyTheme(newTheme);
   };
+  const toggleTheme = () => setTheme(currentTheme === "light" ? "dark" : "light");
 
   return (
-    <ThemeContext.Provider value={{ theme: currentTheme, toggleTheme, setTheme: applyTheme }}>
+    <ThemeContext.Provider value={{ theme: currentTheme, toggleTheme, setTheme }}>
       {children}
     </ThemeContext.Provider>
   );

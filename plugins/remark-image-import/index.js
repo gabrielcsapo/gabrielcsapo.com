@@ -1,7 +1,33 @@
+import fs from "node:fs";
 import path from "path";
 import crypto from "crypto";
 import { visit } from "unist-util-visit";
 import { u } from "unist-builder";
+
+const STATIC_QUERY =
+  "?w=320;480;720;1024;1360;1600&withoutEnlargement&format=webp&quality=72&as=picture";
+const ANIMATED_QUERY = "?animated";
+const VIDEO_QUERY = "?video";
+
+function isAnimatedImage(filePath) {
+  if (/\.gif$/i.test(filePath)) return true;
+  if (!/\.webp$/i.test(filePath) || !fs.existsSync(filePath)) return false;
+
+  // Animated WebP files carry a VP8X header chunk at byte 12 with bit 1 (0x02) set at byte 20.
+  const header = Buffer.alloc(24);
+  const fd = fs.openSync(filePath, "r");
+  try {
+    const bytesRead = fs.readSync(fd, header, 0, 24, 0);
+    return (
+      bytesRead >= 21 &&
+      header.toString("ascii", 0, 4) === "RIFF" &&
+      header.toString("ascii", 8, 16) === "WEBPVP8X" &&
+      (header[20] & 0x02) !== 0
+    );
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 
 function generateAlphabetHash(filePath) {
   const hash = crypto.createHash("md5").update(filePath).digest("hex");
@@ -10,7 +36,7 @@ function generateAlphabetHash(filePath) {
   let alphabetHash = "";
 
   for (let i = 0; i < hashLength; i += 2) {
-    const hexValue = hash.substr(i, 2);
+    const hexValue = hash.slice(i, i + 2);
     const index = parseInt(hexValue, 16) % alphabet.length;
     alphabetHash += alphabet[index];
   }
@@ -55,9 +81,13 @@ const remarkImageImport = () => (tree, file) => {
 
   visit(tree, "image", (node, index, parent) => {
     if (node.url.startsWith("./images/")) {
-      const imagePath =
-        path.resolve(dir, node.url) +
-        (node.url.indexOf(".gif") > -1 ? "" : "?w=300;500;700;900;1200&format=webp&as=picture");
+      const resolvedPath = path.resolve(dir, node.url);
+      const query = /\.mp4$/i.test(resolvedPath)
+        ? VIDEO_QUERY
+        : isAnimatedImage(resolvedPath)
+          ? ANIMATED_QUERY
+          : STATIC_QUERY;
+      const imagePath = resolvedPath + query;
       const importName = generateAlphabetHash(imagePath);
       const importNode = createImport(importName, imagePath);
 
