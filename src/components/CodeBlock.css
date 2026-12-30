@@ -1,0 +1,66 @@
+.code-block {
+  position: relative;
+}
+.code-block pre {
+  max-height: 560px;
+  color: light-dark(hsl(230 8% 24%), hsl(220 14% 71%));
+}
+.code-title {
+  padding: 10px 20px 0;
+  border-radius: 6px 6px 0 0;
+  background: var(--code);
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
+.code-title + .code-copy + pre {
+  border-radius: 0 0 6px 6px;
+}
+.code-copy {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 4px 10px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--page);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  opacity: 0;
+}
+.code-block:hover .code-copy,
+.code-copy:focus-visible {
+  opacity: 1;
+}
+.code-copy:hover {
+  color: var(--accent-text);
+}
+
+/* One Light and One Dark, following the page's color scheme. */
+.code-block .token {
+  &:is(.comment, .prolog, .cdata) {
+    color: var(--muted);
+  }
+  &:is(.attr-name, .class-name, .boolean, .constant, .number, .atrule) {
+    color: light-dark(hsl(35 99% 36%), hsl(29 54% 61%));
+  }
+  &.keyword {
+    color: light-dark(hsl(301 63% 40%), hsl(286 60% 67%));
+  }
+  &:is(.property, .tag, .symbol, .deleted) {
+    color: light-dark(hsl(5 74% 59%), hsl(355 65% 65%));
+  }
+  &:is(.selector, .string, .char, .builtin, .inserted, .regex, .attr-value) {
+    color: light-dark(hsl(119 34% 47%), hsl(95 38% 62%));
+  }
+  &.punctuation {
+    color: light-dark(hsl(119 34% 47%), hsl(220 14% 71%));
+  }
+  &:is(.variable, .operator, .function) {
+    color: light-dark(hsl(221 87% 60%), hsl(207 82% 66%));
+  }
+  &.url {
+    color: light-dark(hsl(198 99% 37%), hsl(187 47% 55%));
+  }
+}

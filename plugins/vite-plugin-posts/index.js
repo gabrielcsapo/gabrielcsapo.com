@@ -2,11 +2,14 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import fastGlob from "fast-glob";
 import matter from "gray-matter";
+import MiniSearch from "minisearch";
 
 import { getFrontMatter } from "../common/index.js";
 
 const LIST = "virtual:posts";
+const RECENT = "virtual:posts-recent";
 const SEARCH = "virtual:posts-search";
+const modules = [LIST, RECENT, SEARCH];
 const COVER = "?w=320;440;576;880;1200;1600&withoutEnlargement&format=webp&quality=68&as=picture";
 
 // Posts without a photo of their own take these in turn, oldest post first, so that adding a
@@ -75,11 +78,11 @@ function readPosts(postsDir) {
         title: frontMatter.title,
         ...splitTitle(frontMatter.title, tags),
         tags,
-        featured: Boolean(data.featured),
         date: new Date(frontMatter.date).toISOString(),
         // The cover photo's own file, without the sizes the front matter helper asks for.
         cover: frontMatter.image?.replace(/\?.*$/, ""),
         excerpt: frontMatter.excerpt,
+        sections: frontMatter.sections,
         summary: summarize(paragraphs, data.excerpt),
         minutes: Math.ceil(frontMatter.readingTime.minutes),
       };
@@ -88,59 +91,101 @@ function readPosts(postsDir) {
   return lendCovers(all);
 }
 
-// Exposes two modules, both made when the site is built so nothing is looked up at runtime:
-// - `virtual:posts`, a small list describing every post, newest first, and a loader per post
-//   so each one is only downloaded when it is opened;
-// - `virtual:posts-search`, the plain text of every post, which the blog's search loads
-//   the first time it is needed.
+// Index the body and tags, but only store what the result list displays.
+// MiniSearch serializes the term frequencies without the original prose.
+function searchModule(all) {
+  const options = {
+    idField: "slug",
+    fields: ["name", "topic", "tags", "summary", "text"],
+    storeFields: ["name", "topic", "date", "summary"],
+  };
+  const index = new MiniSearch(options);
+  index.addAll(all.map((post) => ({ ...post, tags: post.tags.join(" ") })));
+  const serialized = JSON.stringify(index);
+  return `export const options = ${JSON.stringify(options)};
+          export const data = ${JSON.stringify(serialized)};`;
+}
+
 export function posts({ postsDir }) {
   return {
     name: "vite-plugin-posts",
     resolveId(id) {
-      if (id === LIST || id === SEARCH) return "\0" + id;
+      if (modules.includes(id)) return "\0" + id;
     },
     load(id) {
-      if (id === "\0" + SEARCH) {
-        const texts = Object.fromEntries(readPosts(postsDir).map(({ slug, text }) => [slug, text]));
-        return `export default ${JSON.stringify(texts)};\n`;
-      }
-      if (id !== "\0" + LIST) return;
+      if (!id.startsWith("\0") || !modules.includes(id.slice(1))) return;
       const all = readPosts(postsDir);
-      const list = all.map(({ file: _file, text: _text, cover: _cover, ...post }) => post);
-      // Cover photos go through the image pipeline like any other import, three sizes each.
-      const coverImports = all
-        .map(({ cover }, index) => `import cover${index} from ${JSON.stringify(cover + COVER)};`)
-        .join("\n");
-      const coverEntries = all
-        .map(({ slug }, index) => `${JSON.stringify(slug)}: cover${index},`)
-        .join("\n");
-      const loaders = all
-        .map(({ slug, file }) => `${JSON.stringify(slug)}: () => import(${JSON.stringify(file)}),`)
-        .join("\n");
-      return `${coverImports}
-const covers = {\n${coverEntries}\n};
-export const posts = ${JSON.stringify(list)}.map((post) => ({ ...post, cover: covers[post.slug] }));
-export const loaders = {\n${loaders}\n};\n`;
+      if (id === "\0" + SEARCH) return searchModule(all);
+      if (id === "\0" + RECENT) {
+        const recent = all.slice(0, 5).map(({ slug, name, topic, date, summary }) => ({
+          id: slug,
+          name,
+          topic,
+          date,
+          summary,
+        }));
+        return `export default ${JSON.stringify(recent)};`;
+      }
+      const imports = all.map(
+        ({ file, cover }, i) =>
+          `import Body${i} from ${JSON.stringify(file)};
+         import cover${i} from ${JSON.stringify(cover + COVER)};`,
+      );
+      const entries = all.map(
+        ({ slug, name, topic, title, date, minutes, excerpt, sections }, i) =>
+          `{ ...${JSON.stringify({ slug, name, topic, title, date, minutes, excerpt, sections })}, Body: Body${i}, cover: cover${i} }`,
+      );
+      return `${imports.join("\n")}\nexport const posts = [${entries.join(",\n")}];`;
     },
-    // Editing a post changes the list and the search text, not only the post itself.
-    handleHotUpdate({ file, server, modules }) {
+    handleHotUpdate({ file, server }) {
       if (!file.startsWith(postsDir) || !file.endsWith(".mdx")) return;
-      const lists = [LIST, SEARCH]
-        .map((id) => server.moduleGraph.getModuleById("\0" + id))
-        .filter(Boolean);
-      for (const module of lists) server.moduleGraph.invalidateModule(module);
-      return [...modules, ...lists];
+      for (const id of modules) {
+        const module = server.moduleGraph.getModuleById("\0" + id);
+        if (module) server.moduleGraph.invalidateModule(module);
+      }
+      server.ws.send({ type: "full-reload" });
     },
-    // GitHub Pages answers 404 for any address without a file, even when the app can
-    // show it, so /posts, /resume, and every post get their own copy of the app's page.
-    generateBundle: {
-      order: "post",
-      handler(_, bundle) {
-        const { source } = bundle["index.html"];
-        for (const page of ["posts", "resume", ...readPosts(postsDir).map((post) => post.slug)]) {
-          this.emitFile({ type: "asset", fileName: `${page}.html`, source });
-        }
-      },
+    // Vite resolves existing routes to .html first. Match GitHub Pages on
+    // missing routes so the custom 404 can also be tested in pnpm preview.
+    configurePreviewServer(server) {
+      return () => {
+        const dir = server.config.build.outDir;
+        server.middlewares.use((req, res, next) => {
+          const pathname = req.url.split("?")[0];
+          if (
+            !req.headers.accept?.includes("text/html") ||
+            (/^\/[\w-]+\.html$/.test(pathname) && fs.existsSync(dir + pathname))
+          )
+            return next();
+          res.writeHead(404, { "Content-Type": "text/html; charset=utf-8" });
+          res.end(fs.readFileSync(`${dir}/404.html`));
+        });
+      };
+    },
+    // Serve the same HTML as production, using Vite's live module graph.
+    configureServer(server) {
+      return () => {
+        server.middlewares.use(async (req, res, next) => {
+          const pathname = new URL(req.url, "http://localhost").pathname;
+          if (!/^\/[\w-]*(?:\.html|\/)?$/.test(pathname)) return next();
+          const slug = pathname
+            .slice(1)
+            .replace(/(\.html|\/)$/, "")
+            .replace(/^index$/, "");
+          try {
+            const { pages, render } = await server.ssrLoadModule("/src/render.jsx");
+            const template = await server.transformIndexHtml(
+              req.url,
+              fs.readFileSync("index.html", "utf8"),
+            );
+            res.statusCode = pages.has(slug) ? 200 : 404;
+            res.setHeader("Content-Type", "text/html; charset=utf-8");
+            res.end(render(template, slug));
+          } catch (error) {
+            next(error);
+          }
+        });
+      };
     },
   };
 }

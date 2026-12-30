@@ -1,17 +1,14 @@
-import { Link } from "react-router-dom";
 import fog from "../assets/places/fog.jpg";
 import { Photo } from "@components/Print";
-import { useTitle } from "@utils/useTitle";
 
 export default function NotFound() {
-  useTitle("Page not found — Gabriel J. Csapo", "There’s no page at this address.");
   return (
     <section className="lost wrap" aria-labelledby="not-found-title">
       <div className="note">
         <h1 id="not-found-title">This page is lost in the fog</h1>
         <p>
-          It may have moved, or it was never here. Head <Link to="/">home</Link>, or look through{" "}
-          <Link to="/posts">the blog</Link>.
+          It may have moved, or it was never here. Head <a href="/">home</a>, or look through{" "}
+          <a href="/posts">the blog</a>.
         </p>
       </div>
       <div className="print">

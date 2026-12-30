@@ -4,7 +4,6 @@ import newYork from "../assets/places/new-york.jpg";
 import hills from "../assets/places/san-jose-hills.jpg";
 import { Photo } from "@components/Print";
 import { chapters } from "@utils/career";
-import { useTitle } from "@utils/useTitle";
 
 // A photo of each place I worked, and what it shows.
 const photos = {
@@ -15,11 +14,6 @@ const photos = {
 };
 
 export default function Resume() {
-  useTitle(
-    "Résumé — Gabriel J. Csapo",
-    "A decade building frontend platforms, frameworks, and developer tools across Vanta, LinkedIn, PayPal, and eBay.",
-  );
-
   return (
     <>
       <section className="note wrap" aria-labelledby="resume-title">

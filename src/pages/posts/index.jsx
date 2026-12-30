@@ -1,31 +1,34 @@
-import { useMemo } from "react";
-import { useSearchParams } from "react-router-dom";
 import { posts } from "virtual:posts";
-import PostGrid from "@components/PostGrid";
-import { useTitle } from "@utils/useTitle";
+import Print from "@components/Print";
 
-// The header's topic menu says which posts are shown.
 export default function Posts() {
-  useTitle(
-    "Blog — Gabriel J. Csapo",
-    "Notes on engineering, hardware projects, and building in the open.",
-  );
-  const [params] = useSearchParams();
-  const topic = params.get("topic") ?? "";
-  const shown = useMemo(() => posts.filter((post) => !topic || post.topic === topic), [topic]);
-
   return (
-    <section className="blog" data-topic={topic} aria-labelledby="posts-title">
+    <section className="blog" aria-labelledby="posts-title">
       <h1 id="posts-title" className="visually-hidden">
         Blog
       </h1>
-      {shown.length ? (
-        <PostGrid posts={shown} />
-      ) : (
-        <div className="wrap">
-          <p className="lede">Nothing here about “{topic}” yet. Pick another topic above.</p>
-        </div>
-      )}
+      <ul className="post-grid">
+        {posts.map((post, i) => (
+          <li
+            key={post.slug}
+            data-topic={post.topic}
+            style={{ "--card": `card-${post.slug}`, "--i": i }}
+          >
+            <Print
+              className="tile"
+              post={post}
+              detail
+              sizes="(max-width: 700px) 50vw, 320px"
+              fetchPriority={i === 0 ? "high" : undefined}
+            />
+          </li>
+        ))}
+      </ul>
+      <div className="wrap" hidden>
+        <p className="lede">
+          Nothing here about “<span />” yet. Pick another topic above.
+        </p>
+      </div>
     </section>
   );
 }

@@ -1,20 +1,10 @@
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { loaders, posts } from "virtual:posts";
-import Contents, { FindSections } from "@components/Contents";
+import { posts } from "virtual:posts";
+import Contents from "@components/Contents";
 import { Photo, PrintTable } from "@components/Print";
 import ReadingTools from "@components/ReadingTools";
-import { useOverPhoto } from "@utils/useOverPhoto";
-import { useTitle } from "@utils/useTitle";
-import "@fontsource-variable/literata";
-import NotFound from "../*.jsx";
-
-const CodeBlock = lazy(() => import("@components/CodeBlock"));
+import CodeBlock from "@components/CodeBlock";
 
 const fullDate = new Intl.DateTimeFormat("en-US", { dateStyle: "long", timeZone: "UTC" });
-
-const bodies = {};
-const bodyFor = (slug) => (bodies[slug] ??= lazy(loaders[slug]));
 
 // Downloads live in /files, however the post happened to point at them.
 function PostLink({ href = "", children }) {
@@ -25,30 +15,9 @@ function PostLink({ href = "", children }) {
 
 // Streams silent looping clips only once the reader scrolls near them, reserving exact dimensions up front.
 function LazyVideo({ src, width, height, label }) {
-  const ref = useRef(null);
-  const [active, setActive] = useState(false);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.defaultMuted = true;
-    el.muted = true;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry.isIntersecting) return;
-        setActive(true);
-        observer.disconnect();
-      },
-      { rootMargin: "320px" },
-    );
-    observer.observe(el);
-    return () => observer.disconnect();
-  }, []);
-
   return (
     <video
-      ref={ref}
-      src={active ? src : undefined}
+      data-src={src}
       width={width}
       height={height}
       style={{ aspectRatio: `${width} / ${height}` }}
@@ -79,7 +48,19 @@ function PostImage({ src, alt = "" }) {
   return (
     <figure>
       {isVideo ? (
-        <LazyVideo src={src.video} width={src.w} height={src.h} label={caption} />
+        <>
+          <LazyVideo src={src.video} width={src.w} height={src.h} label={caption} />
+          <noscript>
+            <video
+              controls
+              preload="none"
+              src={src.video}
+              width={src.w}
+              height={src.h}
+              aria-label={caption || undefined}
+            />
+          </noscript>
+        </>
       ) : sized ? (
         <picture>
           {webp && <source srcSet={webp} sizes={figureSizes} type="image/webp" />}
@@ -139,12 +120,8 @@ function coverSizes(cover) {
   return `(max-width: 900px) max(100vw, min(${mobileHeightWidth}, ${mobileCapWidth})), max(43vw, ${desktopHeightWidth})`;
 }
 
-function PostPage({ post }) {
-  useTitle(`${post.title} — Gabriel J. Csapo`, post.excerpt);
-  const Body = bodyFor(post.slug);
-  const [sections, setSections] = useState([]);
-  const overPhoto = useOverPhoto();
-
+export default function Post({ post }) {
+  const { Body, sections, minutes } = post;
   return (
     <>
       {/* An open book: the cover on one side stays while the words on the other go by. */}
@@ -161,20 +138,17 @@ function PostPage({ post }) {
             <p className="post-meta">
               <span>{post.topic}</span>
               <time dateTime={post.date}>{fullDate.format(new Date(post.date))}</time>
-              <span>{post.minutes} min read</span>
+              <span>{minutes} min read</span>
             </p>
           </div>
         </header>
-        <div className="reading-rail" data-over-photo={overPhoto || undefined}>
+        <div className="reading-rail" data-over-photo="true">
           <Contents sections={sections} />
           <ReadingTools />
         </div>
         <div className="post-page">
           <div className="prose">
-            <Suspense>
-              <Body components={components} />
-              <FindSections onFound={setSections} />
-            </Suspense>
+            <Body components={components} />
           </div>
         </div>
       </article>
@@ -183,18 +157,12 @@ function PostPage({ post }) {
           <h2 id="read-next-title" className="section-title">
             Read next
           </h2>
-          <Link className="text-link" to="/posts">
+          <a className="text-link" href="/posts">
             All {posts.length} posts
-          </Link>
+          </a>
         </div>
         <PrintTable posts={readNext(post)} />
       </aside>
     </>
   );
-}
-
-export default function Post() {
-  const { slug } = useParams();
-  const post = posts.find((candidate) => candidate.slug === slug);
-  return post ? <PostPage key={slug} post={post} /> : <NotFound />;
 }

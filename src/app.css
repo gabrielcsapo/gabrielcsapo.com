@@ -1,8 +1,10 @@
 @import "tailwindcss" source("./");
 @import "@fontsource-variable/schibsted-grotesk/wght.css";
+@import "@fontsource-variable/literata";
+@import "./components/CodeBlock.css";
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Pure white by day, pure black by night, and one typeface. The photographs bring the color. The page colors are repeated in index.html and ThemeProvider.jsx. */
+/* Pure white by day, pure black by night, and one typeface. The photographs bring the color. The page colors are repeated in index.html and src/main.js. */
 :root {
   --page: #ffffff;
   --panel: #f0f0f0;
@@ -526,7 +528,7 @@ h1 {
 /* The blog: photos side by side across the whole page, each with its title on it. */
 .post-grid {
   display: grid;
-  grid-template-columns: repeat(var(--columns), minmax(0, 1fr));
+  grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr));
   grid-auto-flow: dense;
   margin: 0;
   padding: 0;
@@ -534,7 +536,7 @@ h1 {
 }
 .post-grid li {
   position: relative;
-  aspect-ratio: var(--wide) / 1;
+  aspect-ratio: var(--wide, 1) / 1;
 }
 .post-grid [data-lead] {
   aspect-ratio: 1;
@@ -678,9 +680,6 @@ h1 {
 ::view-transition-new(post-photo) {
   height: 100%;
   object-fit: cover;
-}
-:root[data-moving="post"] .post-cover .print-photo {
-  view-transition-name: post-photo;
 }
 :root[data-moving="topic"] .post-grid li {
   view-transition-name: var(--card);
@@ -1547,47 +1546,6 @@ html:has(.post) .wordmark {
   font-size: 14px;
   line-height: 1.6;
 }
-.code-block {
-  position: relative;
-}
-/* The highlighter sets its colors inline; its comments are too faint on these papers. */
-.code-block .token.comment {
-  color: var(--muted) !important;
-}
-.code-block pre {
-  max-height: 560px;
-}
-.code-title {
-  padding: 10px 20px 0;
-  border-radius: 6px 6px 0 0;
-  background: var(--code);
-  color: var(--muted);
-  font-size: 13px;
-  font-weight: 600;
-}
-.code-title + .code-copy + pre {
-  border-radius: 0 0 6px 6px;
-}
-.code-copy {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 999px;
-  background: var(--page);
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 600;
-  opacity: 0;
-}
-.code-block:hover .code-copy,
-.code-copy:focus-visible {
-  opacity: 1;
-}
-.code-copy:hover {
-  color: var(--accent-text);
-}
 .admonition {
   padding: 16px 20px;
   border-left: 3px solid var(--accent);
@@ -1709,6 +1667,30 @@ html:has(.post) .wordmark {
   }
 }
 
+/* Touchscreens include tablets and phones held sideways. Let the browser
+   handle momentum, vertical scrolling and the distinction between taps and swipes. */
+@media (max-width: 700px), (any-pointer: coarse) {
+  .desk {
+    justify-content: flex-start;
+    padding: 36px 24px 72px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+    touch-action: manipulation;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .desk li {
+    width: min(66vw, max(304px, 26vw));
+    margin-inline: -4px;
+    scroll-snap-align: center;
+  }
+  .desk :is(a, img) {
+    -webkit-user-drag: none;
+  }
+}
 @media (max-width: 700px) {
   .wrap {
     width: calc(100% - 40px);
@@ -1718,19 +1700,6 @@ html:has(.post) .wordmark {
   }
   .note {
     padding-top: 28px;
-  }
-  /* Too narrow for a desk: the prints become a row to push through. */
-  .desk {
-    justify-content: flex-start;
-    padding: 36px 24px 72px;
-    overflow: auto hidden;
-    scrollbar-width: none;
-    scroll-snap-type: x proximity;
-  }
-  .desk li {
-    width: 66vw;
-    margin-inline: -4px;
-    scroll-snap-align: center;
   }
   .prints {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1859,5 +1828,44 @@ html:has(.post) .wordmark {
   .menu-topic .interface-icon,
   .tile img {
     transition: none;
+  }
+}
+
+/* Plain links still work without the optional browser controls. */
+.site-header:not([data-reading]) .nav-title,
+.site-header[data-reading] .wordmark,
+:root.dark [data-theme="dark"],
+:root:not(.dark) [data-theme="light"],
+.menu-button[aria-expanded="false"] > svg + svg,
+.menu-button[aria-expanded="true"] > svg:has(+ svg),
+.print-photo img[data-src] {
+  display: none;
+}
+@media (scripting: none) {
+  .nav-tools,
+  .reading-rail,
+  .code-copy,
+  .footer .menu {
+    display: none;
+  }
+  .site-header noscript nav {
+    padding-bottom: 1rem;
+  }
+  html:has(.post) .site-header {
+    position: absolute;
+  }
+  html:has(.post) .site-header noscript {
+    display: none;
+  }
+  .prose video[data-src] {
+    display: none;
+  }
+  .post-grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(220px, 50%), 1fr));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .post-cover .print-photo {
+    view-transition-name: post-photo;
   }
 }

@@ -1,4 +1,5 @@
 import Menu from "@components/Menu";
+import SearchDialog from "@components/SearchDialog";
 import Navbar from "@components/Navbar";
 import SocialIcon from "@components/SocialIcon";
 
@@ -8,13 +9,13 @@ const elsewhere = [
   ["email", "Email", "mailto:gabrieljcsapo@gmail.com"],
 ];
 
-export default function Layout({ children }) {
+export default function Layout({ children, slug, post }) {
   return (
     <>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
-      <Navbar />
+      <Navbar slug={slug} post={post} />
       <main id="main">{children}</main>
       <footer className="wrap footer">
         <div className="footer-meta">
@@ -33,6 +34,7 @@ export default function Layout({ children }) {
           ))}
         </Menu>
       </footer>
+      <SearchDialog />
     </>
   );
 }

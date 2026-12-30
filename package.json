@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vite build && cp dist/index.html dist/404.html",
+    "build": "node scripts/build.js",
     "preview": "vite preview",
     "lint": "oxlint .",
     "format": "oxfmt --write .",
@@ -28,7 +28,6 @@
     "@mdx-js/rollup": "^3.1.1",
     "@rollup/plugin-url": "^8.0.2",
     "@tailwindcss/vite": "^4.2.1",
-    "@vitejs/plugin-react-swc": "^4.2.3",
     "clsx": "^2.1.1",
     "copy-text-to-clipboard": "^3.2.2",
     "fast-glob": "^3.3.3",
@@ -38,10 +37,9 @@
     "hastscript": "^9.0.1",
     "medium-zoom": "^1.1.0",
     "minisearch": "^7.2.0",
-    "prism-react-renderer": "^2.4.1",
+    "prismjs": "^1.30.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",
-    "react-router-dom": "^7.13.1",
     "reading-time": "^1.5.0",
     "remark-directive": "^4.0.0",
     "remark-frontmatter": "^5.0.0",
@@ -61,6 +59,8 @@
     "yargs": "^18.0.0"
   },
   "devDependencies": {
+    "@types/prismjs": "^1.26.6",
+    "@types/react": "^19.2.13",
     "oxfmt": "0.36.0",
     "oxlint": "1.51.0",
     "sharp": "^0.34.5",

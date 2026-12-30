@@ -1,56 +1,72 @@
-import BackToBlog from "@components/BackToBlog";
 import InterfaceIcon from "@components/InterfaceIcon";
 import Menu from "@components/Menu";
-import Search from "@components/Search";
+import SearchIcon from "@components/SearchIcon";
 import TopicMenu from "@components/TopicMenu";
-import { usePastTitle } from "@utils/usePastTitle";
-import { Link, NavLink, useMatch } from "react-router-dom";
-import { posts } from "virtual:posts";
-import { useTheme } from "./ThemeProvider";
 
-export default function Navbar() {
-  const { theme, toggleTheme } = useTheme();
-  const slug = useMatch("/:slug")?.params.slug;
-  const onBlog = useMatch("/posts");
-  const post = posts.find((candidate) => candidate.slug === slug);
-  // A post has the way back beside it, and its title takes the place of the name while it is read.
-  const pastTitle = usePastTitle(post?.slug);
-  const reading = Boolean(post) && pastTitle;
+export default function Navbar({ slug, post }) {
   return (
-    <header className="site-header" data-reading={reading || undefined}>
+    <header className="site-header">
       <nav className="wrap nav" aria-label="Main navigation">
         {post && (
-          <BackToBlog className="nav-back" aria-label="Back to the blog" title="Back to the blog">
+          <a
+            href="/posts"
+            className="nav-back"
+            aria-label="Back to the blog"
+            title="Back to the blog"
+          >
             <InterfaceIcon name="arrow-left" size={20} />
-          </BackToBlog>
+          </a>
         )}
-        {reading ? (
-          <span className="nav-title">{post.name}</span>
-        ) : (
-          <Link className="wordmark" to="/" aria-label="Gabriel J. Csapo — Home">
-            Gabriel J. Csapo
-          </Link>
-        )}
+        <a className="wordmark" href="/" aria-label="Gabriel J. Csapo — Home">
+          Gabriel J. Csapo
+        </a>
+        {post && <span className="nav-title">{post.name}</span>}
         <div className="nav-tools">
-          {onBlog && <TopicMenu />}
-          <Search />
+          {slug === "posts" && <TopicMenu />}
+          <button
+            type="button"
+            className="search-button"
+            aria-label="Search"
+            title="Search (/)"
+            aria-haspopup="dialog"
+            aria-keyshortcuts="Meta+K Control+K /"
+          >
+            <SearchIcon size={18} />
+          </button>
           <Menu label="Menu" icon="menu">
-            <NavLink className="menu-item" to="/posts">
+            <a
+              className="menu-item"
+              href="/posts"
+              aria-current={slug === "posts" ? "page" : undefined}
+            >
               <InterfaceIcon name="pencil" />
               Blog
-            </NavLink>
-            <NavLink className="menu-item" to="/resume">
+            </a>
+            <a
+              className="menu-item"
+              href="/resume"
+              aria-current={slug === "resume" ? "page" : undefined}
+            >
               <InterfaceIcon name="document" />
               Résumé
-            </NavLink>
+            </a>
             <hr />
-            <button type="button" className="menu-item" onClick={toggleTheme}>
-              <InterfaceIcon name={theme === "dark" ? "sun" : "moon"} />
-              {theme === "dark" ? "Light theme" : "Dark theme"}
+            <button type="button" className="menu-item" data-theme="dark">
+              <InterfaceIcon name="moon" />
+              Dark theme
+            </button>
+            <button type="button" className="menu-item" data-theme="light">
+              <InterfaceIcon name="sun" />
+              Light theme
             </button>
           </Menu>
         </div>
       </nav>
+      <noscript>
+        <nav className="wrap">
+          <a href="/posts">Blog</a> · <a href="/resume">Résumé</a>
+        </nav>
+      </noscript>
     </header>
   );
 }

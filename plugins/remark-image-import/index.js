@@ -127,6 +127,11 @@ const remarkImageImport = () => (tree, file) => {
         ],
         children: [],
       });
+      // PostImage renders a figure. Browsers close a paragraph before a figure
+      // when parsing static HTML, so give these paragraphs a block container.
+      if (parent.type === "paragraph") {
+        parent.data = { ...parent.data, hName: "div" };
+      }
       parent.children[index] = jsxNode;
     }
   });

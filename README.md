@@ -1,22 +1,29 @@
 # gabrielcsapo.com
 
-Gabriel J. Csapo's platform engineering portfolio. Built with React and Vite.
+Gabriel J. Csapo's platform engineering portfolio. React and MDX render the HTML at
+build time. Vite bundles the browser scripts separately, so readers can open posts
+without loading React or enabling JavaScript.
 
 - `pnpm dev` starts the local site.
 - `pnpm build` creates the static deployment in `dist/`.
+- `pnpm preview` serves the last production build locally.
 - `pnpm lint` checks source files.
 
-The public site is the homepage, a short note above a few prints: the four newest
-posts and the way to the rest. The full
-writing archive in `posts/` is published at `/posts` (one page per post at the top level,
-`/<slug>`), and the career history and PDF download live at `/resume`—both linked
-in the header’s menu. The build writes an HTML file for each of those pages so GitHub Pages finds them;
-without one it answers with a 404 status, which search engines skip. Downloads the posts refer
-to are in `public/files/`.
+The homepage shows the four newest posts. The archive at `/posts` links to each
+article at `/<slug>`. Career history is at `/resume`, and downloads are in `public/files/`.
 
-Search opens in a dialog from the header on every page (⌘K, Ctrl K or `/`) and covers every
-post with no server: at build time the posts plugin writes the plain text of each post into its
-own file, which loads, with the dialog, the first time someone opens search.
+`scripts/build.js` compiles the client and a temporary Node renderer in `dist-ssr/`.
+`src/render.jsx` writes a complete HTML document for each route, including a custom
+404 page. Only `dist/` is published. The dev server uses the same renderer on request.
+
+Search opens from the header on every page (⌘K, Ctrl K or `/`). Opening it loads
+five recent previews. The first query loads MiniSearch and an index generated
+by the posts plugin during the build. The index stores word frequencies and
+short result summaries. Article bodies stay in their own HTML files.
+
+Prism highlights code during the build. For a new language, check the imports in
+`src/components/CodeBlock.tsx` and add its grammar and any prerequisites there.
+Examples without a matching grammar still display as plain text and support Copy.
 
 The blog is a grid of every post's cover, edge to edge, newest first. `src/utils/tiles.js` picks
 the number of columns and which posts take two places, so that no row is left short. The menu in
@@ -30,8 +37,8 @@ self-hosted) are set at the top of `src/app.css`.
 A post opens as a spread that fills the window: its cover stays on the left and its words are on
 the right. Once you scroll, the header holds the title. Floating on the left are the way back, a line for
 each section, which open to their names, and the Aa button, which changes the
-typeface, size and paper, and the browser remembers the choice (`src/utils/useReading.js`; the
-papers' colors are in `src/app.css`).
+typeface, size and paper, and the browser remembers the choice in `src/client/reading.js`.
+The paper colors are in `src/app.css`.
 
 The resume download is `public/gabriel-csapo-resume.pdf`.
 Pushing to `main` triggers the existing GitHub Pages deployment workflow.
