@@ -1,0 +1,81 @@
+---
+title: "gqlts: You're using GraphQL incorrectly"
+slug: /gqlts
+series:
+  name: gqlts
+  title: GraphQL as an inverse dependency
+  description: Using the GraphQL schema as an inverse dependency from your clients to your backend implementation — from millisecond per-file types to schema-driven mocks, a backendless browser sandbox, and agent quality gates.
+order: 1
+tags: [GraphQL, TypeScript]
+author: gabrielcsapo
+date: 2026-12-17T21:00:00.000Z
+description: Most GraphQL pain comes from coupling clients back to your backend implementation. Treating the schema as an inverse dependency unlocked millisecond per-file types, shrank generated declarations by ~90%, and cut nearly 50 MB of DocumentNode ASTs from the app bundle.
+excerpt: Most GraphQL pain comes from coupling clients back to your backend implementation. Treating the schema as an inverse dependency unlocked millisecond per-file types, shrank generated declarations by ~90%, and cut nearly 50 MB of DocumentNode ASTs from the app bundle.
+---
+
+Most complaints about GraphQL are really complaints about using it backwards. Teams generate SDL out of backend classes, compile every query into one giant TypeScript file the whole frontend imports, hand-roll test mocks from a remembered resolver payload, and boot twenty backend services just to click through a UI change locally. Used that way, GraphQL does not decouple anything — your clients, tests, and dev loops still depend on your backend implementation, just with an extra build step in between.
+
+GraphQL earns its keep when you use the schema for what it actually is: an inverse dependency from your clients to your backend implementation. Without a schema in the middle, client code — and every tool around it — has to reach across the network boundary and know how the server is put together. Put the schema in the middle and the backend arrow flips inward. Clients depend on the schema to check what they ask for. Backend resolvers depend on the schema to check what they return. Neither side imports the other's code, database models, or runtime.
+
+![clients and backend both depend inward on the GraphQL schema, while gqlts, i18nts, gqlts/mocker, and gqlts/sandbox derive directly from that schema contract](./images/inverse-dependency.excalidraw)
+
+Once that dependency is inverted, an entire class of client tooling stops needing your backend implementation at all. A type generator only needs the SDL and the file you touched. An internationalization scanner can tell whether a string in JSX was written in the component or arrived on a GraphQL field. A test mocker can synthesize legal network payloads from a query's selection set. A browser sandbox can run the production web bundle — and let agents walk user journeys end to end — without booting a database or a single domain service.
+
+The public npm package named `gqlts` is someone else's query builder. This three-part series is about the `gqlts` toolchain I built at Vanta.
+
+## Why monolith codegen and compiler inference both hit a wall
+
+A contract in the middle only feels like leverage if reading your slice of it is cheap — both at build time and in the bundle you ship.
+
+GraphQL Codegen read the schema, read every operation, and wrote one `graphql.ts` module the whole monolith imported. That quietly undid the isolation the schema was supposed to buy us: every component depended on one generated file that knew about every query in the repository, with no per-file cache and no way to parallelize across packages. Cold builds, warm builds, and single-query edits all took about a minute and a half (~90 seconds), and generated output grew with the schema whether or not the code you had open touched any of it. Worse, `graphql.ts` wasn't only emitting TypeScript types — it emitted pre-built `DocumentNode` AST object literals for every operation and fragment behind a shared `documents` lookup map, adding almost 50 MB to the full application bundle.
+
+We tried `gql.tada` before writing a generator of our own. Its editing model is the one I wanted: a GraphQL document inline in TypeScript, types as you type, no separate codegen step once the schema is loaded. A codemod branch was passing about 99 percent of tests. Then the compiler met the schema at full size. `tsc` ran out of memory and segfaulted after we gave it about 62 GB. When a cache build finished, the schema cache was roughly 28 MB and had taken about two hours to produce. Unions with more than 600 members were the shape TypeScript's type-level evaluator could not tune.
+
+## Generate the file you changed
+
+`gqlts` keeps the inline document, parses source files through `oxc-parser`, and emits a small declaration module for the file that contains it.
+
+```ts
+import { graphql } from "#graphql/users/user-list";
+
+const GetUsers = graphql(`
+  query GetUsers($limit: Int!) {
+    users(limit: $limit) {
+      id
+      name
+    }
+  }
+`);
+```
+
+That `graphql(...)` call is the unit of work. Editing `user-list.tsx` writes one generated module behind `#graphql/users/user-list`: TypeScript types for `GetUsersResult` and `GetUsersVariables`, attached to the call site through template-literal overloads on `graphql(...)` that return a `TypedDocumentNode`. Shared schema inputs and enums that multiple files reference are emitted once and imported. Fragments get their own modules, so a fragment shared across packages is an ordinary import instead of a global lookup. A Node subpath mapping points `#graphql/...` at the generated file, and `gqlts` enforces that the import path matches the file on disk.
+
+Crucially, `#graphql/users/user-list` does not emit a serialized `DocumentNode` AST. Under GraphQL Codegen, every query string was expanded at build time into verbose nested JSON (`Document`, `OperationDefinition`, `SelectionSet`, `Field`, `Name`) and registered in one lookup table, which is what bloated the full application bundle by nearly 50 MB and defeated chunk-level tree-shaking. In `gqlts`, the generated operation types erase completely during bundling. At runtime, `graphql(...)` is a thin wrapper over the query string already sitting at the call site: on first evaluation it parses that string (`noLocation: true`), deduplicates fragment definitions, injects `__typename`, and memoizes the `DocumentNode` in memory so Apollo Client gets stable object identity without shipping ~50 MB of generated ASTs over the wire.
+
+![Before and after editing one operation: before, graphql-codegen compiles every monolith operation and the schema into one monolithic graphql.ts file; after, gqlts reads the schema and writes only #graphql/user-list while sibling #graphql/* modules stay cached](./images/editing-one-operation.excalidraw)
+
+Against our 156,000-line, 11,800-type schema today, editing one operation in watch mode — or lazily on request through our Vite dev-server transform plugin — writes one TypeScript module in 1 to 6 milliseconds (~2 ms median), or ~550 milliseconds from a cold single-file CLI run that loads the schema from scratch. Building an individual package takes 0.2 to 2.2 seconds cold and 0.09 to 0.65 seconds warm; regenerating all 5,434 GraphQL files across 145 client packages in parallel takes 6.0 seconds cold and 3.7 seconds warm. Generated declarations on disk shrank by about 90 percent, and generation memory stays around 450–820 MB RSS instead of climbing with the schema.
+
+| | GraphQL Codegen | gqlts |
+| --- | --- | --- |
+| Edit one operation (watch / Vite dev) | ~90 seconds | 1–6 ms (~2 ms median) |
+| Single package | ~90 seconds (whole monolith) | 0.2–2.2 s cold · 0.09–0.65 s warm |
+| All 145 client packages (5,434 files) | ~90 seconds cold & warm | 6.0 s cold · 3.7 s warm |
+| Server resolver types (55,004 files) | Shared monolith output | ~0.4 seconds |
+| What gets regenerated | Every operation into `graphql.ts` | The `#graphql/*` module you changed |
+| Generated declarations on disk | Scales with the whole schema | About 90% smaller |
+| Shipped in the app bundle | Pre-built `DocumentNode` ASTs (~50 MB) | Inline query strings (types erase) |
+
+The same generator has a server mode. Rather than exporting server classes and hoping the API matches them, resolvers import generated field signatures derived from the SDL, typed against the server's context. Where older code still returned internal domain objects rather than schema shapes, `gqlts` supported explicit mapper types as a bridge off codegen without letting resolver signatures drift silently from the schema.
+
+<blockquote id="how-per-file-types-made-i18n-better" style={{ scrollMarginTop: "28px" }}>
+
+We reused this exact per-file module pattern in [i18nts: A formatting library isn't i18n](/i18nts), generating `#i18n/...` modules per source file instead of one global `i18next.d.ts` dictionary. Those local `#graphql/...` declarations also let TypeScript and our `i18nts` scanner trace JSX expressions back to `Type.field` on the schema — separating 1,053 server-sourced strings across 610 files from 6,208 component strings across 7,586 files, and skipping fields already typed as `TranslatedString`.
+
+</blockquote>
+
+## Whatever your change, you touch everything
+
+The first time we landed `gqlts` in production, we rolled it back the same day. Generated documents were omitting `__typename` in places where GraphQL Codegen had been inserting it implicitly, so Apollo's normalized cache treated responses from before and after as distinct objects. A pre-existing pagination bug in the same release window made the symptoms look worse than they were. Once `__typename` selection matched and the pagination fix landed, the cutover went out cleanly under a short commit freeze so a change touching every GraphQL import could land in one piece.
+
+Making operations millisecond-fast to type and free to bundle immediately exposed the next place the dependency arrow was still pointing backward. Across the test suite, more than a thousand tests were hand-rolling fake nested resolver payloads from memory — fixtures nothing checked against the schema, that stayed green long after the queries underneath them changed. Fixing that arrow is **[gqlts/mocker: Mock what matters](/mock-what-matters)**.

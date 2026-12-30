@@ -1,0 +1,69 @@
+---
+title: "gqlts/mocker: Mock what matters"
+slug: /mock-what-matters
+series: gqlts
+order: 2
+tags: [GraphQL]
+author: gabrielcsapo
+date: 2026-12-17T20:15:00.000Z
+description: gqlts/mocker synthesizes network responses from the operation and the schema so tests only specify the fields they assert on.
+excerpt: Hand-written GraphQL mocks couple every test to a remembered payload shape. gqlts/mocker derives valid HTTP responses from the operation and the schema, so a test only names the fields it cares about.
+---
+
+Hand-written GraphQL mocks quietly reverse the dependency arrow back the wrong way. Instead of depending on the schema, each test depends on an author's memory of what a nested resolver payload looked like the day the test was written:
+
+```ts
+export const getAssumedAuditQueryDocMock = () => ({
+  User: () => ({
+    currentlyAssumedAuditEngagementScope: () => ({
+      audit: { id: "dummyAuditId", auditView },
+    }),
+  }),
+});
+```
+
+Nothing checked that object against the schema. Default filler fields were the author's problem. Fragment masking was the author's problem. Slightly different copies of the same shape accumulated across hundreds of test files. When the schema changed, tests that happened to assert on the renamed field broke, while tests whose hand-rolled fixtures had drifted quietly stayed green against payloads production could no longer return.
+
+## Mock the fields your assertion cares about
+
+`gqlts/mocker` starts from the typed `graphql(...)` operation document from [gqlts: You're using GraphQL incorrectly](/gqlts) and the GraphQL schema itself. A test states only the fields its assertion is about; the mocker synthesizes every other selected field from the schema.
+
+```ts
+const ProductQuery = graphql(`
+  query GetProduct($id: ID!) {
+    product(id: $id) {
+      id
+      title
+      price
+      status
+    }
+  }
+`);
+
+const mocker = new Mocker({ schema });
+const result = mocker.mock(ProductQuery, {
+  product: { title: "Test Product", price: 99.99 },
+});
+```
+
+`title` and `price` belong to the test. `id` and `status` come from the schema, backed by deterministic scalar generators so filler data is stable enough not to flake and distinct enough that two entities do not look like clones. Union and interface selections resolve via `__typename`. Fragments come back masked the exact way `gqlts` masks them in application code, so a test cannot accidentally pass by reading a field the component's fragment forgot to select.
+
+![product.test.tsx and GetProduct feed gqlts/mocker, which reads only the Product slice of schema and serves the response over msw into apollo](./images/mocker-flow.excalidraw)
+
+Responses travel over Mock Service Worker rather than a bypassed client stub. The component talks to the real GraphQL client, receives a real HTTP payload, and exercises Apollo's normalized cache — including `__typename` keys and fragment reads. An operation that never fires, or whose variables do not match, fails the test instead of returning a forgiving in-memory object.
+
+## Lazy mocking across parallel test runs
+
+On the head-to-head swap we benchmarked against the previous automock library (`graphql-mocks`), `gqlts/mocker` cut mock setup and response generation time by 85.13 percent — about 6.75× faster — because it walks only the operation's selection set at request time rather than pre-building a heavy graph-wide mock layer.
+
+Even with fast response synthesis, running tests in parallel exposed a second bottleneck: schema startup inside each isolated worker. Test runners execute files in separate worker contexts, and passing raw SDL through `buildSchema` meant every isolated test file still parsed 156,000 lines of SDL and eagerly forced field thunks across all 11,800 types — about 502 milliseconds just to import the mocker in one file, multiplied across every worker running at the same time.
+
+To make schema loading as selective as response generation, `gqlts` emits a pre-validated `mock-schema` map during codegen, and `LazyMockSchema` parses and constructs individual `GraphQLNamedType` definitions only when a query's selection set actually touches them:
+
+![Before and after lazy schema mocking in parallel test runs: before, every isolated worker builds all schema types up front via buildSchema before running its test; after, LazyMockSchema constructs only the single type slice each test touches from mock-schema so parallel workers finish much earlier](./images/lazy-mock-parallel.excalidraw)
+
+Because a test for `GetProduct` never constructs `User`, `Vendor`, or the thousands of other types in the registry, mocker import time per isolated test file dropped by 83 percent — from 502 milliseconds to 85 milliseconds — and summed per-file import medians across test packages fell by ~19 percent with lower peak worker memory. When dozens of isolated suites run in parallel, workers stop competing on CPU and heap to rebuild 11,800 unused GraphQL types before their assertions can start.
+
+We rolled it out with a phased codemod — automocked suites first, then hand-written `MockedResponse` arrays — and it now backs more than 1,400 test suites across the repository. Separating the library from the call-site migration meant every converted test immediately gained schema enforcement without freezing commits.
+
+Once a mocker can answer any operation from the schema over HTTP, you no longer have to stop at component tests. **[gqlts/sandbox: The layer between](/the-layer-between)** puts that same engine behind the running web application — for local development, parallel browser tests, and agents walking user journeys end to end.

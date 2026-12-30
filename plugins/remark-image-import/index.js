@@ -54,10 +54,17 @@ const remarkImageImport = () => (tree, file) => {
   }
 
   visit(tree, "image", (node, index, parent) => {
-    if (node.url.startsWith("./images/")) {
+    const isExcalidraw =
+      node.url.startsWith("./") &&
+      (node.url.endsWith(".excalidraw") ||
+        node.url.endsWith(".excalidraw.json") ||
+        node.url.endsWith(".excalidraw.svg"));
+    if (node.url.startsWith("./images/") || isExcalidraw) {
+      const skipRaster =
+        isExcalidraw || node.url.indexOf(".gif") > -1 || node.url.endsWith(".svg");
       const imagePath =
         path.resolve(dir, node.url) +
-        (node.url.indexOf(".gif") > -1 ? "" : "?w=300;500;700;900;1200&format=webp&as=picture");
+        (skipRaster ? "" : "?w=300;500;700;900;1200&format=webp&as=picture");
       const importName = generateAlphabetHash(imagePath);
       const importNode = createImport(importName, imagePath);
 

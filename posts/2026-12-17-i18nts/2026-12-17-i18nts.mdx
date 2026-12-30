@@ -1,0 +1,134 @@
+---
+name: i18nts
+title: A formatting library isn't i18n
+slug: /i18nts
+tags: [TypeScript, i18n]
+related: [gqlts, lintrs]
+author: gabrielcsapo
+date: 2026-12-17T22:00:00.000Z
+description: Why we built i18nts to own internationalization end to end, from one API across React, Node, and GraphQL to per-file ICU types, three-second locale bundles, and live DOM inspection back to the source line.
+---
+
+When we audited translation coverage in our web client before expanding into new languages, 268 files were translated: notifications, emails, and a short privacy FAQ. Another 3,954 files, holding roughly 21,000 strings, had never been touched.
+
+Before touching those four thousand files, we evaluated `react-i18next` and `Format.js`. Both format strings well, and neither solved the rest of what was broken in our repo. Client components, Node services, and shared packages were using different APIs. Misspelling a key or passing the wrong parameter type compiled cleanly and shipped broken text to production. Every route in the browser downloaded one shared dictionary, copy in the database had no standard path, and spotting an untranslated label on staging meant grepping JSON files to find out who owned it.
+
+We built `i18nts` so one system owned the whole path of a string: how engineers write it in TypeScript or query it in GraphQL, how the compiler and scanner verify boundaries, how the bundler splits modules and locales, and how anyone can inspect a rendered screen and trace text straight back to its source line.
+
+![Four-stage overview of i18nts from authoring in React, Node, and GraphQL through compiler and scanner checks, provider sync and module bundling, to live screen inspection looping back to source file and line](./images/system-overview.excalidraw)
+
+I built the first prototype over three days in February. Sixteen commits in, messages lived next to the file that used them, the same `defineMessages` call worked in Node and in the browser, and parameter types were generated straight from the message. We kept standard ICU MessageFormat underneath for plurals, dates, numbers, and selects, treated the external translation provider as a black box synced to the repo, and owned everything engineers and the bundler touch.
+
+## One API across client, server, and markup
+
+The first rule is that client and server code look the same. `defineMessages` and `t()` work in React through `useIntl()`, in Node through `runWithLocale()`, and inside packages imported by both. A button label, an API error, and an outbound email are all written one way.
+
+Off-the-shelf string-key APIs let every everyday mistake compile:
+
+```ts
+t("lockout-titel");                            // typo in key → renders "lockout-titel"
+t("sign_in_region");                           // missing param → renders "Sign in to {{region}}"
+t("picked_rows", { count: "3", name: "Ada" }); // string instead of number → wrong plural branch
+```
+
+ICU MessageFormat already tells you the type of each placeholder. A plain `{name}` is a `string`. A `{count, plural, ...}` is a `number`. A `{date, date, short}` is a `Date | number`, and a `select` is a union of its branches. `i18nts` parses `defaultMessage` and writes that exact parameter type into `#i18n/<path>` so you cannot call `t()` wrong and keep the build green:
+
+```tsx
+import { defineMessages, useIntl } from "#i18n/components/row-summary.ts";
+
+const messages = defineMessages({
+  picked: {
+    defaultMessage: "{count, plural, one {# row} other {# rows}} picked by {name}",
+    description: "Summary above the table when rows are selected",
+  },
+});
+
+export function RowSummary({ count, name }: { count: number; name: string }) {
+  const { t } = useIntl();
+  return <p>{t(messages.picked, { count, name })}</p>;
+}
+
+// Type 'string' is not assignable to type 'number'. ts(2322)
+t(messages.picked, { count: "3", name: "Ada" });
+```
+
+Each file has one `defineMessages` call. A typo in a message name is a missing property on `messages`, a missing placeholder fails `tsc` at the call site, and no other component's keys are in scope. Delete a component and its messages go with it.
+
+In day-to-day UI work, one question picks between the two forms engineers use most of the time: does the sentence have markup in it? Plain text uses `defineMessages`. A sentence with a link or bold text uses `<Translation>`:
+
+```tsx
+<Translation id="termsNotice">
+  Read our <a href="/terms">terms of service</a> before continuing.
+</Translation>
+```
+
+Concatenating `"Read our "` + link + `" before continuing."` locks every language into English word order. `<Translation>` keeps the full sentence as one message, with `<Icu>` available inside it when that sentence also needs a plural, so a translator can move the link wherever Japanese or German grammar puts it.
+
+Extraction runs automatically while you work in local development; there is no command to remember. Until translations sync back from our translation provider, `t()` renders `defaultMessage` directly, and the English bundle compiles straight from `defaultMessage` so we do not maintain a separate English JSON file.
+
+## Per-file modules, from #graphql/ to #i18n/
+
+You can add TypeScript to `i18next`: a plugin scans your JSON files and writes one large `.d.ts` file containing every key in the repository. Add a button label, regenerate the global table, and put every string in the app in scope for every file.
+
+I had just finished replacing that exact structure in [gqlts: You're using GraphQL incorrectly](/gqlts). Under GraphQL Codegen, editing one query rebuilt a single `graphql.ts` file for the whole monorepo and took roughly 90 seconds. Moving generation to `#graphql/...` modules per source file dropped single-file edits in watch mode to 1 to 6 milliseconds, and even a cold build across all 145 client packages dropped to 6.0 seconds with about 90 percent less generated code. Files without queries are skipped, unchanged modules stay cached, and `tsc` never loads one shared declaration file.
+
+Coming straight off `gqlts`, the translation problem had the same shape. Organizing `#i18n/` per source file makes single-file edits instant in the editor and makes a full whole-app build much faster too.
+
+![2x2 comparison of Per file and Whole app across codegen/i18next and gqlts/i18nts](./images/per-file-modules.excalidraw)
+
+## Component boundaries and database copy
+
+Typing `t()` catches mistakes inside a file that already uses `i18nts`. In a big codebase, most leaks happen at boundaries: shared UI components and strings coming back from the backend.
+
+If a shared component types a label prop as `string`, anything gets in. A bare English string compiles and ships to every locale. Typing the prop as `TranslatedString | NonTranslatedString` forces the caller to make a decision:
+
+```tsx
+type Props = {
+  featureName: TranslatedString | NonTranslatedString;
+};
+
+// Error: Type 'string' is not assignable to 'TranslatedString | NonTranslatedString'
+<FeatureUnavailable featureName="Controls" />
+
+// Translated UI copy
+<FeatureUnavailable featureName={t(messages.controls)} />
+
+// Intentional exemption for names, IDs, or CLI commands
+<FeatureUnavailable featureName={t.doNotTranslate(vendor.name)} />
+```
+
+Either the text was translated through `t()`, or someone marked it with `t.doNotTranslate()` because it is a vendor name, an ID, or a shell command like `pnpm install`. During the migration we also added `t.needsReview()` so teams could flag uncertain copy without pretending it was finished.
+
+Not every string on screen belongs in client code. When our Rust and SWC scanner checks JSX across the repo, the per-file operation types from [gqlts](/gqlts#how-per-file-types-made-i18n-better) let the TypeScript checker tell whether an expression came from the component or from a GraphQL field. For copy stored in the database, such as test names and remediation steps, engineers add `@localized` to the field on the GraphQL query (`name @localized`). A shared translation service returns the localized text without a schema change or collection migration.
+
+## Bundling per module and per locale
+
+Because messages live on the module that declares them instead of in one global JSON file, Vite and esbuild already know which strings a route uses. If a module is never imported, its strings are never shipped. Tree-shaking comes from the bundler for free; neither `react-i18next` nor `Format.js` does that out of the box.
+
+Each locale is a language and country pair (`en-US`, `ja-JP`, `de-DE`, `es-ES`, `fr-FR`) compiled into its own chunk with short runtime keys and deduplicated ICU literals, fetched when a user changes language. Adding a language adds one chunk. The main bundle does not grow.
+
+![Shared catalog loading unused strings compared against per-module tree-shaken bundles and on-demand locale chunks](./images/module-bundling.excalidraw)
+
+The first version of our build plugin was too slow. In September, a `web-client` production build with extraction and catalog lookup took 253.6 seconds, over four minutes. Rebuilding the plugin around an indexed per-file lookup, and skipping files that do not call `defineMessages` or `<Translation>`, brought the full `web-client` build down to 32 seconds, compared to 29 seconds with no locales at all. Bundling every locale together adds three seconds, and the dev server pays nothing.
+
+## Checking a live screen in ten seconds
+
+Even with compiler checks and a CI gate, people still need to look at real screens in Japanese or German and catch clipped buttons, awkward phrasing, or backend text that stayed English. Nobody will do that if investigating one label means searching JSON catalogs by hand.
+
+We added a localization panel to our dev and staging toolbar so checking any page takes about ten seconds:
+
+- **Switch locales or turn on the pseudo-locale (`en-XA`).** Preview Japanese or German without changing account settings, or turn `"Save changes"` into `[Šåṽé çĥåñĝéš one two]` while leaving interpolated values untouched. Clipped layouts and plain-English leftovers stand out before real translations arrive.
+- **Outline every string by state.** A toggle outlines text on the live page by how it got there: green went through `i18nts`, amber is marked `needsReview`, dashed gray used `doNotTranslate` (with the reason in the tooltip), and blue is raw text that never went through `i18nts`.
+- **Hover for the file, `⌘`-click to report.** Hidden markers in development and staging let you hover any translated string on screen to see its source file and line number. You know right away which file to open and which team owns it, and `⌘`-click files an issue with that context attached.
+
+| | Off-the-shelf string keys | i18nts |
+| --- | --- | --- |
+| Wrong key or wrong param type | Renders broken key or template in production | Fails `tsc` in the editor |
+| Client, server, and DB copy | Separate APIs per layer | `defineMessages` + `t()` everywhere, `@localized` in GraphQL |
+| Sentences with links or bold text | Concatenated fragments or index tags | `<Translation>` + `<Icu>` as one message |
+| Shared component props | `string` accepts raw English | `TranslatedString \| NonTranslatedString` |
+| Browser loading | One catalog loaded up front | Tree-shaken per module + per-locale chunks |
+| `web-client` production build | 253.6 s before per-file indexing | 29 s base · 32 s with all locales (+3 s) |
+| Live QA | Search JSON files to find a string | State outlines + hover for `file:line` |
+
+Across server and client, we converted 51,062 strings (319,845 words across 264 packages and 7,492 files), deleted `i18next`, and set the CI check to 100 percent so unwrapped text fails the build before code review.

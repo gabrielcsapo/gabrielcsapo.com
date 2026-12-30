@@ -1,0 +1,65 @@
+---
+title: "gqlts/sandbox: The layer between"
+slug: /the-layer-between
+series: gqlts
+order: 3
+tags: [GraphQL]
+author: gabrielcsapo
+date: 2026-12-17T20:00:00.000Z
+description: gqlts/sandbox runs the production web client in a real browser against a stateful schema-backed graph — powering local development, agent-driven user-journey quality gates, and the rest of the gqlts ecosystem.
+excerpt: Because the web client only depends on the GraphQL contract, gqlts/sandbox runs the real bundle in a browser against a coherent schema-backed graph — letting engineers and agents walk user journeys end to end without booting the backend stack.
+---
+
+[gqlts/mocker](/mock-what-matters) fixed component tests, where a single view renders in isolation. It did not fix the gap right above them.
+
+To test a whole page in the unit runner, teams mounted a route inside `jsdom` with a hand-assembled tower of context providers, a stub router, and mocked queries. Those files often took 15 to 30 seconds to run because each one rebuilt a miniature copy of the application, and they still could not prove the page worked inside the real client bundle we ship.
+
+Full end-to-end tests do run the real bundle in a real browser, against the real backend. They also boot databases, queues, and domain services, and spend most of their runtime seeding state that the assertion on screen barely touches. Runs take minutes, and failures are just as often a service readiness race or a fixture script as a UI regression. End-to-end tests are essential when the backend computation *is* what you are testing, and a painful way to check whether a screen holds together across three states.
+
+`gqlts/sandbox` exists because the client's only runtime dependency on the server is the GraphQL schema.
+
+![Horizontal comparison of unit tests (jsdom and stateless mocks), gqlts/sandbox (real browser and client against an SDL-backed graph), and e2e tests (real browser and client against services, mongo, and redis)](./images/sandbox-layers.excalidraw)
+
+In the sandbox, the production web client runs in a real browser — the real router, the real provider tree, the real Apollo client, and the real network transport. Only the backend is replaced. A scenario or test declares the handful of domain facts that matter, checked directly against the generated schema types:
+
+```ts
+import { entity, onOperation } from "@vanta/gqlts/sandbox";
+
+entity<graphql.schema<"Vendor">>({
+  __typename: "Vendor",
+  id: "v-1",
+  name: "Acme",
+});
+
+onOperation(GetVendorsDocument)
+  .withVariables({ first: 10 })
+  .respond({ vendors: [{ id: "v-1", name: "Acme" }] });
+```
+
+`gqlts/mocker` derives everything else from the SDL in a coherent mode: field arguments resolve (`vendor(id: "v-1")` returns `v-1`), `totalCount` matches the backing list it counts, Relay connections slice real lists, mutations write back into the entity store, and navigating from a table row to a detail page sees one consistent world rather than fresh random draws on every request. Each client gets a copy-on-write fork of the base store scoped by a session cookie, so browser suites run fully in parallel without colliding. Because coherent mode is opt-in, adding the sandbox did not change how existing stateless unit tests behaved.
+
+The sandbox server imports no internal backend packages — you point it at SDL on disk, boot the full web client locally without Mongo, Redis, or domain services, and inspect live traffic through an embedded `/_sandbox/portal` devtools app. Every response renders as an interactive entity graph whose fields come from the SDL, edits write straight back into the session store, and uncaught page errors interleave with the exact GraphQL requests in flight when the component threw.
+
+That clarity goes both ways about what the sandbox *cannot* prove. Authorization rules, multi-collection joins, background jobs, and anything else computed inside real resolvers will happily return a schema-legal payload in the sandbox that production would reject or shape differently. Keep unit tests for pure logic, keep full-stack tests for real backend invariants, and let the schema carry the wide middle where the question is whether the client works.
+
+## Walking user journeys with agents
+
+Once the real web client could boot in seconds against isolated, deterministic sessions, it unlocked something we had not originally planned for: letting agents walk the application end to end as a quality gate on pull requests without standing up the backend stack.
+
+![.feature steps and .fixtures.json overrides feed an agent driving a real browser against gqlts/sandbox and schema to produce a verified verdict](./images/agent-journeys.excalidraw)
+
+Critical user journeys live in the repository as plain Gherkin `.feature` files paired with small `.fixtures.json` state files. A fixture pins only the entities, operation overrides, or declarative `mutationEffects` that the scenario actually branches on; `gqlts/sandbox` synthesizes the rest of every query from the schema. Each `.feature` file tags the route it renders, so on a pull request a selector traces that route's module import graph against the git diff to pick only the journeys the change could affect.
+
+For each selected scenario, an agent spins up a fresh copy-on-write sandbox session, seeds the fixture through `/_sandbox`, and drives the real bundle in a browser like a user — clicking through routes, submitting forms, checking that mutations persist across navigation, and capturing annotated screenshot evidence at every `Then` step before writing a commit-keyed verification stamp. There are no blind sleeps or retries, no shared staging database to contend over, and no twenty-service Docker stack to boot before an agent can verify that a UI change still holds together across a multi-page flow.
+
+## What the gqlts ecosystem looks like now
+
+Looking back, replacing slow codegen was only the entry ticket. Once the GraphQL schema became a fast, self-contained boundary that neither side of the codebase had to reach around, an entire platform fell out of the same contract across an engineering organization of 300 engineers:
+
+- **Per-file types across client, server, and subgraphs (`gqlts`):** `gqlts` generates `#graphql/...` modules across 145 client packages (5,434 GraphQL files, 4,890 operations, 1,088 fragments), 55,004 server resolver files, and Apollo Federation subgraphs against our 156,000-line, 11,800-type schema — enforcing required fields and union-complexity budgets, shrinking declarations on disk by ~90 percent, and cutting nearly 50 MB of generated `DocumentNode` ASTs out of the full application bundle.
+- **Invisible in dev, hermetic in CI:** A Vite dev-server transform plugin updates `#graphql/...` modules lazily as files are requested in 1 to 6 milliseconds (~2 ms median), while hermetic Bazel `gqlts_codegen` targets build packages in isolation (3.7 seconds warm across all 145 client packages) by parsing cross-package fragments straight from source without waiting on upstream `tsc` builds.
+- **Schema-aware static analysis (`i18nts`):** Because each file imports a small, local `#graphql/...` module instead of one whole-monolith `graphql.ts`, TypeScript and [i18nts: A formatting library isn't i18n](/i18nts) trace JSX expressions back to `Type.field` on the schema so client copy and server `TranslatedString` fields move independently.
+- **Partial, lazy schema-enforced network mocks (`gqlts/mocker`):** Over 1,400 MSW-backed test suites specify only the fields an assertion cares about while `LazyMockSchema` constructs only the touched `GraphQLNamedType` slices per isolated test worker (cutting mocker import time from 502 ms to 85 ms and response setup by ~6.75×).
+- **Zero-backend dev, parallel browser suites, and agent quality gates (`gqlts/sandbox`):** Engineers boot the production client locally in one command with an entity-graph inspector, Playwright runs stateful browser flows in parallel copy-on-write sessions, and agents walk critical user journeys end to end on pull requests without booting a single backend service.
+
+GraphQL feels heavy when every tool around it insists on compiling or booting the whole world at once. Treat the schema for what it is — an inverse dependency from your clients to your backend implementation — and one contract is enough to type your code, audit your strings, mock your network, and run your application.

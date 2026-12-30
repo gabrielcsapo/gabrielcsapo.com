@@ -1,0 +1,119 @@
+---
+name: lintrs
+title: Treating ESLint as a spec
+slug: /lintrs
+tags: [TypeScript, lint]
+author: gabrielcsapo
+date: 2026-12-17T22:30:00.000Z
+description: Why a failed oxlint migration on a 95,000-file monorepo led to keeping eslint.config.mjs and swapping the parser and type checker underneath it.
+---
+
+import { ModuleGraphDiagram, SeamDiagram, WorkerBoundaryDiagram } from "./Diagrams";
+import { BenchmarkPlot, MonorepoPlot, N8nMemoryPlot } from "./Plots";
+
+Our monorepo has 94,649 linted files (91,504 TypeScript and JavaScript files plus 3,145 GraphQL files, or about 18.3 million lines of code), and a cold ESLint run across it took 19 minutes. Looking for a way to bring that down, I started evaluating [Biome](https://biomejs.dev) and [oxlint](https://oxc.rs).
+
+Biome was quick to rule out. It is fast because it owns both the configuration format and the rule catalog: there is no `eslint.config.mjs` support, no `@typescript-eslint` loader, and no plugin API for custom rules. That is fine on a starter config, and a non-starter once a repo has years of its own type-aware TypeScript rules, module-boundary checks, and GraphQL schema rules. Switching to Biome meant deleting the checks we cared about most so the remaining ones could run faster.
+
+oxlint looked much closer, so I spent two weeks trying to migrate to it. A full cutover broke immediately on custom typed rules, GraphQL files, and differences in diagnostics and autofixes. Splitting the pipeline so oxlint handled the rules it already implemented in Rust and ESLint ran the rest actually pushed a cold run up to about 24 minutes: oxlint added its own pass on top, while ESLint still had to boot `tsc` and walk the repository for our custom typed rules and GraphQL checks.
+
+Even on stock `@typescript-eslint` presets, oxlint runs rewrites of those rules rather than the rules themselves. On `date-fns` with `recommendedTypeChecked`, it misses or moves 416 of ESLint's 581 findings; on `n8n`'s server package, it misses 403 of 3,144 and reports 5,146 extras. After lining up 52 typed rules we would need to port, we closed the branch. Porting a lint rule means maintaining a second implementation, and if a port has a bug, nothing crashes; a check just stops reporting.
+
+oxlint also supports JavaScript plugins, which sounded like a workable compromise: keep custom rules in JavaScript and run them on oxlint's Rust AST. That worked until a rule needed a type:
+
+```js
+export default {
+  rules: {
+    "call-returns-union": {
+      meta: { type: "problem", schema: [] },
+      create(context) {
+        const services = context.sourceCode.parserServices; // {} in oxlint 1.96 // @focus
+        const checker = services.program.getTypeChecker();
+        // @error: services.program | TypeError: Cannot read properties of undefined (reading 'getTypeChecker')
+        return {
+          CallExpression(node) {
+            const type = checker.getTypeAtLocation(services.esTreeNodeToTSNodeMap.get(node));
+            if (type.flags & ts.TypeFlags.Union) {
+              context.report({ node, message: "Call returns a union type" });
+            }
+          },
+        };
+      },
+    },
+  },
+};
+```
+
+Untyped syntax rules run fine, while any rule that uses the type checker (`no-floating-promises` or a twenty-line custom check) crashes on the first file because `context.sourceCode.parserServices` is `{}`.
+
+Looking at that rule made the real bottleneck obvious. The visitor inside `create(context)` barely does anything: it subscribes to `CallExpression`, maps an ESTree node to a TypeScript node, and calls `checker.getTypeAtLocation`. Almost all of the work happens inside `parserServices`, and both halves of a faster implementation already existed in Rust: `oxc` for parsing TypeScript into a buffer JavaScript can read lazily as ESTree, and [tsrs](https://github.com/oxc-project/tsrs) (a Rust port of the TypeScript 7 compiler) for type checking. Instead of adopting a new linter and rule catalog, I built [lintrs](https://gabrielcsapo.github.io/lintrs/) to keep `eslint.config.mjs` and replace `parserServices` underneath it.
+
+<SeamDiagram />
+
+## Calling a Rust type checker from JavaScript is slow
+
+The first prototype read `eslint.config.mjs` unchanged, parsed files with `oxc`, and sent type queries over a pipe to `tsrs` running in a child process. On `date-fns` with `typescript-eslint`'s `recommendedTypeChecked` (1,228 files), ESLint took 2.6 seconds in that early setup and my Rust-backed prototype took 4.1 seconds.
+
+Under ESLint, `@typescript-eslint` and `tsc` share one V8 heap, so `checker.getTypeAtLocation(node)` is an ordinary function call returning an object reference. Once the checker runs in Rust, every return value has to cross the boundary and be reconstructed into the TypeScript object shape the rule expects. Thousands of small type lookups over a pipe wiped out everything `oxc` and `tsrs` had saved on parsing and building the program.
+
+Moving `tsrs` into the Node process over Node-API (`liblintrs.node`) brought `date-fns` down to about 2.7 seconds, roughly tied with ESLint despite replacing both the parser and the compiler. Getting past ESLint came down to profiling what crossed that Node-API boundary:
+
+- **Deduplicating repeated types.** A counter on `getOrCreateType` during `date-fns` recorded 142,808 cache hits against 24,183 misses. Eighty-five percent of the types serialized from Rust were already in V8's map, so JavaScript read `data.id`, found the existing entry, and threw away the object Rust and V8 had just constructed. Tracking which type IDs a session has already sent and returning `{ id }` on repeats put typed JavaScript rules ahead of ESLint on the stock preset for the first time.
+- **Replacing V8 `Proxy` wrappers.** Remote `Type`, `Symbol`, `Signature`, and `Node` objects were originally wrapped in `Proxy` instances, paying trap overhead on every property access. Switching to monomorphic prototype classes cut wall time on `date-fns` by 17.7 percent.
+- **Lazy AST node offsets.** `esTreeNodeToTSNodeMap` had been walking each file's AST up front to build wrappers for nodes no rule ever looked up. Indexing node offsets lazily out of the binary AST buffer cut another 14.9 percent.
+- **Parsing one file ahead.** Dropping the `oxlint` npm package, vendoring only its JavaScript plugin runtime, and giving each worker one background `oxc` thread filling a two-slot ring buffer (parsing file _N + 1_ while rules visit file _N_) brought `date-fns` down to 1.76 seconds against ESLint's 3.11 seconds in the current benchmark harness, using 47 percent less memory with the same 581 diagnostics.
+
+<WorkerBoundaryDiagram />
+
+## What rules got moved to Rust
+
+`lintrs` ships zero rules of its own. By default every rule in your configuration stays in JavaScript, because most rules are small AST visitors where a Rust port saves almost nothing and risks subtle behavior drift.
+
+Running the benchmark harness against `n8n`'s server package (`packages/cli`: 4,551 files under `projectService` with `@typescript-eslint`, `eslint-plugin-import-x`, `unicorn`, `lodash`, and `n8n`'s own rules) showed the one kind of rule that is worth moving. At Node's default heap limit, ESLint runs out of memory on that package; given a 16 GB ceiling, it finished in 204.7 seconds at 14.9 GB peak memory. `lintrs`, running every rule in JavaScript, finished in 60.7 seconds and cut CPU time by nearly 80 percent.
+
+When I plotted memory across the run, `lintrs` peaked lower at 9.0 GB, but its JavaScript heap still climbed steadily from start to finish up to 5.5 GB. The TypeScript program was in Rust, so `tsc` wasn't holding that memory. It was `eslint-plugin-import-x`: to check `import-x/no-cycle`, the plugin resolves and re-parses every imported file with its own parser and caches those module records in V8 for the rest of the run, building a second module graph beside the one `tsrs` had already resolved in Rust.
+
+<ModuleGraphDiagram />
+
+When a rule duplicates work the compiler already did, `lintrs` lets you write that single rule in Rust as a shared library (`nativePlugin`) loaded into the same process against the `tsrs` checker. The rule keeps the same ID, options, and `eslint-disable` comments in `eslint.config.mjs`. Swapping just `import-x/no-cycle` in the benchmark harness for a Rust implementation that walks `tsrs`'s import graph dropped the `n8n` run from 60.7 seconds to 38.3 seconds and cut peak memory from 9.0 GB to 5.0 GB (5.5 GB down to 2.2 GB of JavaScript heap), with the same 3,147 findings.
+
+<N8nMemoryPlot />
+
+## Benchmarks and trade-offs
+
+On our monorepo, a cold full lint across all 94,649 files (18.3 million lines of TypeScript, JavaScript, and GraphQL) dropped from 19 minutes in ESLint (and roughly 24 minutes in the split `ESLint + oxlint` setup) to 4 minutes in `lintrs`, running our existing `eslint.config.mjs` unchanged.
+
+<MonorepoPlot />
+
+For reproducible numbers on public codebases, `lintrs` also ships a benchmark harness against `date-fns` and `n8n`:
+
+<BenchmarkPlot />
+
+On `n8n`, ESLint reported 3,144 findings and `lintrs` reported all of them at the same locations, plus 3 extras (and 7 extras on the custom `date-fns` rule). Those come from `tsrs` using TypeScript 7 generic inference while ESLint ran on TypeScript 5.9. Project references also work differently: `lintrs` reads prebuilt `.d.ts` declarations from upstream workspace packages rather than compiling sibling sources on demand. And there is no ESLint fallback; if a config or rule hits an unsupported API, `lintrs` exits `2` so the gap gets fixed instead of hidden behind a second linter run.
+
+## Linting anything
+
+Nothing in ESLint's rule contract is specific to JavaScript. A rule in `eslint.config.mjs` subscribes to AST node types through `create(context)`, reads tokens from `SourceCode`, optionally queries `parserServices` for cross-file state, and reports diagnostics or text edits.
+
+`lintrs` already uses that seam for the 3,145 `.graphql` files in our monorepo. Rust parses GraphQL documents with `apollo-parser`, exposes the built schema and sibling operations on `parserServices`, and runs `@graphql-eslint` alongside our own schema rules unchanged. Diagnostics, `eslint-disable` comments, `--fix`, and the `--lsp` editor server all go through the same Rust pipeline as TypeScript:
+
+```graphql
+# @focus-start
+type User {
+  id: ID!
+  legacyRole: String @deprecated(reason: "Use roleAssignment")
+}
+# @focus-end
+
+query BillingContact($id: ID!) {
+  user(id: $id) {
+    id
+    legacyRole
+    # @error: legacyRole | Field "User.legacyRole" is deprecated. Use roleAssignment. (@graphql-eslint/no-deprecated)
+  }
+}
+```
+
+That leaves `lintrs` positioned to lint almost anything in a repository (JSON, YAML, CSS, Markdown, SQL, or an internal config format) without waiting on a linter vendor to add the language and build a rule catalog for it. Adding a language means putting a Rust parser, plus whatever cross-file index its rules need, behind `SourceCode` and `parserServices`; existing ESLint plugins and custom rules run on top without changes.
+
+ESLint's config format, plugin API, and JavaScript runtime usually get treated as one package, when only the runtime was actually the bottleneck. Even starting a new repository tomorrow, I would treat ESLint as the spec rather than adopt oxlint or another closed rule catalog. Eventually every real codebase needs a rule specific to how it is built, and writing twenty lines of JavaScript against `parserServices` (with the option to move a single rule to Rust if it ever shows up in a profile) beats waiting on a linter vendor to ship it.

@@ -34,6 +34,7 @@
     "gray-matter": "^4.0.3",
     "hastscript": "^9.0.1",
     "medium-zoom": "^1.1.0",
+    "mermaid": "^13.0.0",
     "minisearch": "^7.2.0",
     "prism-react-renderer": "^2.4.1",
     "react": "^19.2.4",
@@ -60,6 +61,7 @@
   "devDependencies": {
     "oxfmt": "0.36.0",
     "oxlint": "1.51.0",
+    "roughjs": "^4.6.6",
     "sharp": "^0.34.5",
     "typescript": "^5.9.3",
     "typescript-plugin-css-modules": "^5.2.0"

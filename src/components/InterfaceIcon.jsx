@@ -21,6 +21,10 @@ export default function InterfaceIcon({ name, size = 18 }) {
         </>
       ) : name === "moon" ? (
         <path d="M20.6 13.4A8.6 8.6 0 0 1 10.6 3.4a8.7 8.7 0 1 0 10 10Z" />
+      ) : name === "arrow-right" ? (
+        <path d="M5 12h14m-6-6 6 6-6 6" />
+      ) : name === "arrow-left" ? (
+        <path d="M19 12H5m6 6-6-6 6-6" />
       ) : name === "arrow-down-right" ? (
         <path d="m6 6 12 12M6 18h12V6" />
       ) : (
